@@ -415,7 +415,11 @@ static NSString *ask_place(NSString *modName, NSString *prefer)   /* Resident Ev
 {
     NSOpenPanel *o = [NSOpenPanel openPanel]; o.canChooseDirectories = YES; o.canChooseFiles = YES; o.allowsMultipleSelection = NO;
     o.message = [NSString stringWithFormat:@"Your %@ PlayStation disc images (BIN/CUE, CHD or ISO): a folder of them, or one", self.title];
-    for (NSString *d in @[@"/Volumes/External/PS1 Games", @"/Volumes/External", NSHomeDirectory()])
+    NSMutableArray<NSString *> *places = [NSMutableArray array];          /* a "PS1 Games" folder on any connected drive, else home */
+    for (NSString *v in [[NSFileManager defaultManager] contentsOfDirectoryAtPath:@"/Volumes" error:nil])
+        [places addObject:[[@"/Volumes" stringByAppendingPathComponent:v] stringByAppendingPathComponent:@"PS1 Games"]];
+    [places addObject:NSHomeDirectory()];
+    for (NSString *d in places)
         if ([[NSFileManager defaultManager] fileExistsAtPath:d]) { o.directoryURL = [NSURL fileURLWithPath:d isDirectory:YES]; break; }
     [o beginSheetModalForWindow:self.panel completionHandler:^(NSModalResponse r) { if (r == NSModalResponseOK) [self restoreFrom:o.URL.path]; }];
 }

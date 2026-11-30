@@ -6,9 +6,9 @@
 # your own GOG copies and installs them as one app, "Survival Horror Classics.app" ("... Nightly.app" with --branch
 # nightly), in ~/Applications. Its launch window has a card per game; Play starts the chosen one.
 #
-# The games stay where they are: <games-root>/<Game>Native/game-files/<title> (default games root: the Expansion Pak
-# SD card, /Volumes/External/Games). A game not there yet is unpacked from its GOG installer (setup_*.exe and its
-# .bin parts, in --installers, default /Volumes/External/GOG Installers) with innoextract (Homebrew). Resident
+# The games stay where they are: <games-root>/<Game>Native/game-files/<title> (default games root: ~/Games, or
+# SHC_GAMES_ROOT). A game not there yet is unpacked from its GOG installer (setup_*.exe and its .bin parts, in
+# --installers, default ~/Downloads or SHC_INSTALLERS) with innoextract (Homebrew). Resident
 # Evil's and Resident Evil 2's movies (Cinepak, Indeo) get MPEG-1 copies beside them (recomp/tools/convert_movies.sh,
 # ffmpeg from Homebrew while it runs). Saves and settings: ~/Games/SurvivalHorrorClassics/<version>. --games picks
 # which to build (default: every game found); a game already in the app and not named this time is kept as it is.
@@ -17,7 +17,7 @@
 #   development: --skip-build assembles the app from the last builds in recomp/work/<id> instead.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
-GROOT="/Volumes/External/Games"; INST="/Volumes/External/GOG Installers"
+GROOT="${SHC_GAMES_ROOT:-$HOME/Games}"; INST="${SHC_INSTALLERS:-$HOME/Downloads}"
 WANT=""; APPS=""; U_BRANCH=main; SKIP_BUILD=""
 while [ $# -gt 0 ]; do
   case "$1" in

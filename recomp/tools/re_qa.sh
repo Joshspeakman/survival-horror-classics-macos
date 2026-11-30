@@ -10,7 +10,7 @@ set -uo pipefail
 OUT="$1"; shift; IDS="${*:-re1 re2 re2c re3 re3m dc}"
 APP="${SHC_APP:-$HOME/Applications/Survival Horror Classics Nightly.app}"
 HERE="$(cd "$(dirname "$0")" && pwd)"
-GAMES="${SHC_GAMES_ROOT:-/Volumes/External/Games}"
+GAMES="${SHC_GAMES_ROOT:-$HOME/Games}"
 M="$OUT/.montage"; mkdir -p "$OUT"; clang -O2 -fobjc-arc -framework Cocoa -o "$M" "$HERE/montage.m" 2>/dev/null || exit 1
 : > "$OUT/report.txt"
 

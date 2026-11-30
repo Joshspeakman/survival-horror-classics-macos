@@ -15,7 +15,7 @@
  *   GTA_MODS=<folders>                   the game's enabled mods, first wins (the Mods window: horror_mods.m; the runtime
  *                                        reads them in place of the game's files: files.c, re_mods.c)
  *   DS_LOG_FILE=<data>/<BIN>.log
- * The games stay where they were installed from (by default the Expansion Pak SD card): a game whose folder is on a
+ * The games stay where they were installed from (by default ~/Games, or an external drive): a game whose folder is on a
  * volume that is not mounted says so and does not play. Saves and settings: ~/Games/SurvivalHorrorClassics/<id>.
  * install.sh writes Contents/Resources/games.plist (each version's binary, executable, game and data folders, commit).
  * The choices are kept in ~/Games/SurvivalHorrorClassics/launcher.plist.

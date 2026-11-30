@@ -34,11 +34,11 @@ brew install innoextract ffmpeg          # unpacking the GOG installers; convert
 ./install.sh --branch nightly            # every game found; or --games re1,re2,re3,dc
 ```
 
-The games are read where they are: `<games root>/<Game>Native/game-files/<title>`, by default on the
-*Expansion Pak* SD card (`/Volumes/External/Games`; `--games-root DIR` for another place). A game that is not
-there yet is unpacked from its GOG installer (`setup_*.exe` and its `.bin` parts in `--installers DIR`, by default
-`/Volumes/External/GOG Installers`). Saves and settings stay on the Mac in `~/Games/SurvivalHorrorClassics`.
-When the card is out, the launch window says to insert it.
+The games are read where they are: `<games root>/<Game>Native/game-files/<title>`, by default `~/Games`
+(`--games-root DIR`, or `SHC_GAMES_ROOT`, for another place, such as an external drive). A game that is not there yet
+is unpacked from its GOG installer (`setup_*.exe` and its `.bin` parts in `--installers DIR`, by default
+`~/Downloads`). Saves and settings stay on the Mac in `~/Games/SurvivalHorrorClassics`. When the drive holding the
+games is not connected, the launch window says so.
 
 Resident Evil's Cinepak movies and Resident Evil 2's Indeo 5 movies get MPEG-1 copies beside them (`<file>.mpg`,
 `recomp/tools/convert_movies.sh`, ffmpeg while it runs); Resident Evil 3 and Dino Crisis are MPEG-1 already. The
