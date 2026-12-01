@@ -37,6 +37,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "crash_log.h"
 
 static NSColor *rgb(double r, double g, double b, double a) { return [NSColor colorWithSRGBRed:r green:g blue:b alpha:a]; }
 static NSColor *blood(void) { return rgb(0.76, 0.09, 0.11, 1); }
@@ -84,7 +85,7 @@ enum { NG = (int)(sizeof GAMES / sizeof *GAMES) };
 enum { HIT_NONE = -1, HIT_PLAY = 1, HIT_QUIT, HIT_OPTIONS, HIT_MODS, HIT_SAVES, HIT_FILES, HIT_UPDATES, HIT_CARD = 100, HIT_VER = 200, HIT_ROW = 300 };
 enum { NTILES = 5 };   /* Options, Mods, Saves, Game Files, Updates: HIT_OPTIONS + k */
 @interface HView : NSView { @public NSInteger ver[NG]; }
-@property NSInteger game, hover; @property BOOL open; @property NSArray<Opt *> *opts;
+@property NSInteger game, hover; @property BOOL open; @property NSArray<Opt *> *opts; @property NSString *caption;   /* (under the options: what the crash log keeps) */
 @property NSDictionary *installed; @property NSMutableDictionary *art, *backdrop, *soft, *blurred; @property CGFloat glow, fade; @property NSInteger prevGame; @property NSString *status;
 @property NSMutableDictionary *slides, *portraits, *logos, *cache; @property double t;   /* per game id: the backdrop's slides, the box, the keyed title */
 @property (copy) void (^act)(NSInteger hit);
@@ -150,7 +151,7 @@ static NSImage *frost(NSImage *img, CGFloat soft)
 - (NSRect)playRect { return NSMakeRect(470, 592, 160, 50); }
 - (NSRect)quitRect { return NSMakeRect(40, 592, 110, 50); }
 - (NSRect)portraitRect { return NSInsetRect(self.examineRect, 14, 30); }
-- (NSRect)panelRect { CGFloat h = 70 + 58 * (CGFloat)self.opts.count; return NSMakeRect(150, MAX(40, 300 - h / 2), self.bounds.size.width - 300, h); }
+- (NSRect)panelRect { CGFloat h = 70 + 58 * (CGFloat)self.opts.count + (self.caption.length ? 64 : 0); return NSMakeRect(150, MAX(40, 300 - h / 2), self.bounds.size.width - 300, h); }
 - (NSRect)rowRect:(NSInteger)k { NSRect p = self.panelRect; return NSMakeRect(p.origin.x + 30, p.origin.y + 54 + 58 * k, p.size.width - 60, 50); }
 - (const Version *)version:(NSInteger)g { const GameDef *d = &GAMES[g]; NSInteger v = self->ver[g]; return &d->v[v < d->nv ? v : 0]; }
 - (NSDictionary *)entry:(NSInteger)g { return self.installed[@([self version:g]->id)]; }
@@ -509,6 +510,9 @@ static double ecg(double ph)   /* one beat of a heart's trace, 0..1 of the beat:
             text(o.choices[o.index][1], type(15, YES), blood(), NSMakeRect(r.origin.x + 240, r.origin.y + 4, r.size.width - 252, 22), NSTextAlignmentRight);
             text(o.choices[o.index][2], type(11, NO), ash(), NSMakeRect(r.origin.x + 12, r.origin.y + 28, r.size.width - 24, 16), NSTextAlignmentLeft);
         }
+        if (self.caption.length && self.opts.count) { NSRect last = [self rowRect:(NSInteger)self.opts.count - 1];   /* the crash log: what it keeps */
+            [self.caption drawWithRect:NSMakeRect(last.origin.x + 12, NSMaxY(last) + 8, last.size.width - 24, 56) options:NSStringDrawingUsesLineFragmentOrigin
+                            attributes:@{NSFontAttributeName: type(11, NO), NSForegroundColorAttributeName: paper()}]; }
     }
 }
 @end
@@ -599,7 +603,9 @@ static NSAlert *alert(NSString *m, NSString *i) { NSAlert *a = [NSAlert new]; a.
     [opts addObject:[self opt:@"movies" title:@"Movies" choices:@[@[@"on", @"On", @"The games' movies play"], @[@"off", @"Off", @"Skipped: straight to the game"]] saved:saved]];
     [opts addObject:[self opt:@"aids" title:@"Test Aids" choices:@[@[@"off", @"Off", @"The games as released"],
                                                                     @[@"on", @"On", @"Health held full (Resident Evil 1-3, The Mercenaries, Dino Crisis); Resident Evil 2: GOG's -wepall switch too"]] saved:saved]];
-    v.opts = opts;
+    NSArray *cc = crashlog_choices();   /* the crash log (crash_log.h), on unless turned off; Play passes it on as CRASH_LOG */
+    [opts addObject:[self opt:CRASHLOG_KEY title:@"Crash Log" choices:@[@[@"on", cc[0][@"label"], cc[0][@"note"]], @[@"off", cc[1][@"label"], cc[1][@"note"]]] saved:saved]];
+    v.opts = opts; v.caption = CRASHLOG_CAPTION;
     __weak Launcher *ws = self;
     v.act = ^(NSInteger h) { [ws hit:h]; };
     if (getenv("SHC_LAUNCHER_OPEN")) v.open = YES;
@@ -744,7 +750,7 @@ static BOOL holds_exe(NSString *dir, NSString *exe, int depth)   /* a dropped fo
     NSMutableArray *args = [NSMutableArray array];
     if (!strcmp(ver->id, "re2") || !strcmp(ver->id, "re2c")) [args addObject:@"-mode0"];                    /* 640x480 (GOG's mode 1 draws 320x240) */
     if ([env[@"aids"] isEqual:@"on"] && (!strcmp(ver->id, "re2") || !strcmp(ver->id, "re2c"))) [args addObject:@"-wepall"];   /* GOG's own: every weapon */
-    NSMutableDictionary *genv = [@{@"DS_NO_LAUNCHER": @"1", @"DS_DISPLAY": env[@"display"], @"DS_NOTCH": env[@"notch"] ?: @"below", @"DSR_VSYNC": env[@"vsync"],
+    NSMutableDictionary *genv = [@{@"DS_NO_LAUNCHER": @"1", @"CRASH_LOG": [env[CRASHLOG_KEY] isEqual:@"off"] ? @"0" : @"1", @"DS_DISPLAY": env[@"display"], @"DS_NOTCH": env[@"notch"] ?: @"below", @"DSR_VSYNC": env[@"vsync"],
                                    @"DSR_ANISO": env[@"aniso"], @"DS_LOG_FILE": log, @"DS_ARGS": [args componentsJoinedByString:@" "]} mutableCopy];
     if ([env[@"movies"] isEqual:@"off"]) { genv[@"RE_NO_MOVIES"] = @"1"; genv[@"GTA_NO_MOVIES"] = @"1"; }
     if ([env[@"aids"] isEqual:@"on"]) genv[@"SHC_AIDS"] = @"1";                                         /* re_aids.c: health held at its most */

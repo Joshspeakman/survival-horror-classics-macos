@@ -157,6 +157,16 @@ that one (Resident Evil, 2 and 3 and Dino Crisis; at the room's first camera, th
 `recomp/tools/re_qa.sh <folder>` is the QA pass: each
 version from the installed app through a new game and a set of rooms, with a contact sheet and a report.
 
+## Crash log
+
+The launch window's **Crash Log** setting ("Keep a crash log") is on unless you turn it off. When the game stops
+unexpectedly, a short log is saved in the data folder's `crash-logs` folder (the newest 20 are kept) and shown to you,
+with Copy, Show the file and **Send report…**. It holds the game and its build, how it ended, where it stopped, your
+macOS version and Mac model, the display options and the end of the session log. Nothing personal is collected: the
+home folder, account and computer names, drive names and network addresses are removed, and no files or game media are
+included. Nothing is sent on its own: Send report opens a GitHub issue page with the text filled in, which you read and
+submit yourself (it needs a GitHub account). With the setting off, crashes are handled as before.
+
 ## How it works
 
 See [docs/PORT.md](docs/PORT.md): the recompiler, DirectDraw 1-4 and Direct3D 1-3 on Metal, GOG's patches, the movie
