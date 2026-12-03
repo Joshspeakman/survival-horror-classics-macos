@@ -20,10 +20,10 @@
  * install.sh writes Contents/Resources/games.plist (each version's binary, executable, game and data folders, commit).
  * The choices are kept in ~/Games/SurvivalHorrorClassics/launcher.plist.
  * Dressed as the games are: the chosen game's own title screen (captured at install) and GOG's screenshots drifting and
- * crossfading behind the window, fog rolling, a cold rain, a light flickering; the game's own title keyed out of its
- * title screen; its box art in a frame with blood-red brackets; smoked panels; Play's glow breathing. The still part is
- * drawn once into a picture and again only when it changes; the timer runs at 60 fps. Art also: <id>-shot-<n>.jpg and
- * <id>-store-portrait.jpg (tools/shc_art.py --store: GOG's screenshots and box). The home folder is $HOME's.
+ * crossfading behind the window, fog rolling, a cold rain, a light flickering; GOG's logo for the game (else its own title
+ * keyed out of its title screen); its box art in a frame with blood-red brackets; smoked panels; Play's glow breathing. The still part is
+ * drawn once into a picture and again only when it changes; the timer runs at 60 fps. Art also: <id>-shot-<n>.jpg,
+ * <id>-store-portrait.jpg and <id>-store-logo.png (tools/shc_art.py --store: GOG's screenshots, box and logo). The home folder is $HOME's.
  * Development: SHC_LAUNCHER_SHOT=<png> renders the window to an image and exits (SHC_LAUNCHER_GAME=0..3 the card,
  * SHC_LAUNCHER_OPEN=1 the options open, SHC_LAUNCHER_TIME=<s> the clock, SHC_LAUNCHER_TIMING=1 what a frame costs);
  * SHC_LAUNCHER_DRY=1 prints what Play would run. */
@@ -87,7 +87,7 @@ enum { NTILES = 5 };   /* Options, Mods, Saves, Game Files, Updates: HIT_OPTIONS
 @interface HView : NSView { @public NSInteger ver[NG]; }
 @property NSInteger game, hover; @property BOOL open; @property NSArray<Opt *> *opts; @property NSString *caption;   /* (under the options: what the crash log keeps) */
 @property NSDictionary *installed; @property NSMutableDictionary *art, *backdrop, *soft, *blurred; @property CGFloat glow, fade; @property NSInteger prevGame; @property NSString *status;
-@property NSMutableDictionary *slides, *portraits, *logos, *cache; @property double t;   /* per game id: the backdrop's slides, the box, the keyed title */
+@property NSMutableDictionary *slides, *portraits, *logos, *cache, *cardFocus; @property double t;   /* per game id: the backdrop's slides, the box, the title (GOG's logo or keyed); the card's cut */
 @property (copy) void (^act)(NSInteger hit);
 @end
 
@@ -106,12 +106,13 @@ static NSString *volume_name(NSString *path)
 }
 
 /* an image drawn to fill r (cropped to its shape, centred), at some opacity */
-static void draw_fill(NSImage *img, NSRect r, CGFloat alpha)
+static void draw_fill_at(NSImage *img, NSRect r, CGFloat alpha, CGFloat fy)   /* fy: where the cut sits, 0 the top, 0.5 the middle */
 {
     if (!img) return; NSSize s = img.size; if (s.width <= 0 || s.height <= 0) return;
     CGFloat k = MAX(r.size.width / s.width, r.size.height / s.height), w = r.size.width / k, h = r.size.height / k;
-    [img drawInRect:r fromRect:NSMakeRect((s.width - w) / 2, (s.height - h) / 2, w, h) operation:NSCompositingOperationSourceOver fraction:alpha respectFlipped:YES hints:nil];
+    [img drawInRect:r fromRect:NSMakeRect((s.width - w) / 2, (s.height - h) * (1 - fy), w, h) operation:NSCompositingOperationSourceOver fraction:alpha respectFlipped:YES hints:nil];
 }
+static void draw_fill(NSImage *img, NSRect r, CGFloat alpha) { draw_fill_at(img, r, alpha, 0.5); }
 /* the frosted copy of a backdrop: blurred and a little darker */
 static NSImage *frost(NSImage *img, CGFloat soft)
 {
@@ -261,6 +262,26 @@ static NSImage *key_title(NSImage *img, BOOL red)
     CGImageRef li = CGImageCreate(ow, oh, 8, 32, ow * 4, cs, (CGBitmapInfo)kCGImageAlphaPremultipliedLast, dp, NULL, false, kCGRenderingIntentDefault);
     CGDataProviderRelease(dp); CGColorSpaceRelease(cs); if (!li) return nil;
     NSImage *out = [[NSImage alloc] initWithCGImage:li size:NSMakeSize(ow, oh)]; CGImageRelease(li); return out;
+}
+/* GOG's logo (tools/shc_art.py: <id>-store-logo.png): cut out of the empty canvas around it (what isn't transparent,
+ * a soft glow included), sized in its own pixels, its alignment rect the solid lettering (placed by that, glow or not);
+ * nil when it is empty */
+static NSImage *trim_logo(NSImage *img)
+{
+    CGImageRef cg = img ? [img CGImageForProposedRect:NULL context:nil hints:nil] : NULL; if (!cg) return nil;
+    size_t w = CGImageGetWidth(cg), h = CGImageGetHeight(cg); NSMutableData *px = [NSMutableData dataWithLength:w * h * 4];
+    CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB(); CGContextRef c = CGBitmapContextCreate(px.mutableBytes, w, h, 8, w * 4, cs, (CGBitmapInfo)kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(cs); if (!c) return nil;
+    CGContextDrawImage(c, CGRectMake(0, 0, w, h), cg); CGContextRelease(c);
+    const uint8_t *d = px.bytes; size_t x0 = w, x1 = 0, y0 = h, y1 = 0, sx0 = w, sx1 = 0, sy0 = h, sy1 = 0;   /* (rows top down) */
+    for (size_t y = 0; y < h; y++) for (size_t x = 0; x < w; x++) { uint8_t a = d[(y * w + x) * 4 + 3];
+        if (a > 8) { x0 = MIN(x0, x); x1 = MAX(x1, x); y0 = MIN(y0, y); y1 = MAX(y1, y); }
+        if (a > 128) { sx0 = MIN(sx0, x); sx1 = MAX(sx1, x); sy0 = MIN(sy0, y); sy1 = MAX(sy1, y); } }
+    if (x1 < x0 + 32 || y1 < y0 + 16 || sx1 < sx0 || sy1 < sy0) return nil;
+    CGImageRef cut = CGImageCreateWithImageInRect(cg, CGRectMake(x0, y0, x1 - x0 + 1, y1 - y0 + 1)); if (!cut) return nil;
+    NSImage *out = [[NSImage alloc] initWithCGImage:cut size:NSMakeSize(x1 - x0 + 1, y1 - y0 + 1)]; CGImageRelease(cut);
+    out.alignmentRect = NSMakeRect(sx0 - x0, y1 - sy1, sx1 - sx0 + 1, sy1 - sy0 + 1);   /* (the image's own space: from its bottom) */
+    return out;
 }
 static void draw_fill_z(NSImage *img, NSRect r, CGFloat alpha, CGFloat z, CGFloat fx, CGFloat fy, NSImageInterpolation q)
 {
@@ -422,9 +443,10 @@ static double ecg(double ph)   /* one beat of a heart's trace, 0..1 of the beat:
     NSImage *logo = self.logos[@(gd->id)];
     {   NSShadow *sh = [NSShadow new]; sh.shadowColor = rgb(0, 0, 0, 0.85); sh.shadowBlurRadius = 10; [NSGraphicsContext saveGraphicsState]; [sh set];
         if (logo) { NSSize ls = logo.size; CGImageRef lc = [logo CGImageForProposedRect:NULL context:nil hints:nil];
-                    CGFloat px = lc ? CGImageGetWidth(lc) : ls.width, lw = MIN(520, px * 0.62), lh = lw * ls.height / MAX(1, ls.width);
+                    CGFloat px = lc ? CGImageGetWidth(lc) : ls.width, lw = MIN(520, px * 0.5), lh = lw * ls.height / MAX(1, ls.width);   /* (no wider than its pixels on a Retina display) */
                     if (lh > 104) { lh = 104; lw = lh * ls.width / MAX(1, ls.height); }
-                    [logo drawInRect:NSMakeRect(40, 136 - lh, lw, lh) fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:@{NSImageHintInterpolation: @(NSImageInterpolationHigh)}]; }
+                    NSRect al = logo.alignmentRect; CGFloat k = lw / MAX(1, ls.width);   /* the lettering's left and foot on the column and the line */
+                    [logo drawInRect:NSMakeRect(40 - al.origin.x * k, 130 - lh + al.origin.y * k, lw, lh) fromRect:NSZeroRect operation:NSCompositingOperationSourceOver fraction:1 respectFlipped:YES hints:@{NSImageHintInterpolation: @(NSImageInterpolationHigh)}]; }
         else text(@(gd->title), title_font(50), paper(), NSMakeRect(40, 70, 600, 64), NSTextAlignmentLeft);
         [NSGraphicsContext restoreGraphicsState]; }
     ktext([NSString stringWithFormat:@"CAPCOM  ·  %s", gd->year], type(11, YES), ash(), 2.4, NSMakeRect(40, 140, 300, 15), NSTextAlignmentLeft);
@@ -451,7 +473,7 @@ static double ecg(double ph)   /* one beat of a heart's trace, 0..1 of the beat:
         NSRect ir = NSMakeRect(r.origin.x + 6, r.origin.y + 6, r.size.width - 12, r.size.height - 40);
         NSImage *shot = self.backdrop[@(GAMES[k].id)];
         [NSGraphicsContext saveGraphicsState]; NSRectClip(ir); [rgb(0, 0, 0, 1) setFill]; NSRectFill(ir);
-        if (shot) draw_fill(shot, ir, have ? (sel ? 1 : 0.75) : 0.3);
+        if (shot) draw_fill_at(shot, ir, have ? (sel ? 1 : 0.75) : 0.3, [self.cardFocus[@(GAMES[k].id)] doubleValue] ?: 0.5);
         if (!sel) { [rgb(0, 0, 0, hov ? 0.15 : 0.35) setFill]; NSRectFillUsingOperation(ir, NSCompositingOperationSourceOver); }
         [NSGraphicsContext restoreGraphicsState];
         if (GAMES[k].bonus) { NSRect rb = NSMakeRect(NSMaxX(ir) - 52, ir.origin.y + 6, 46, 15); [blood() setFill]; NSRectFill(rb);
@@ -564,7 +586,7 @@ static NSAlert *alert(NSString *m, NSString *i) { NSAlert *a = [NSAlert new]; a.
         v.installed = inst;
     }
     v.art = [NSMutableDictionary dictionary]; v.backdrop = [NSMutableDictionary dictionary]; v.soft = [NSMutableDictionary dictionary]; v.blurred = [NSMutableDictionary dictionary]; v.fade = 1;
-    v.slides = [NSMutableDictionary dictionary]; v.portraits = [NSMutableDictionary dictionary]; v.logos = [NSMutableDictionary dictionary];
+    v.slides = [NSMutableDictionary dictionary]; v.portraits = [NSMutableDictionary dictionary]; v.logos = [NSMutableDictionary dictionary]; v.cardFocus = [NSMutableDictionary dictionary];
     for (NSInteger k = 0; k < NG; k++) {
         NSDictionary *sc = suite_cfg[@(GAMES[k].v[0].id)];
         NSString *artdir = sc ? [suite_root(sc) stringByAppendingPathComponent:@"art"] : [res stringByAppendingPathComponent:@"art"];   /* the downloaded app: setup's art */
@@ -575,6 +597,9 @@ static NSAlert *alert(NSString *m, NSString *i) { NSAlert *a = [NSAlert new]; a.
                    ?: [[NSImage alloc] initWithContentsOfFile:[artdir stringByAppendingPathComponent:[NSString stringWithFormat:@"%s-shot-1.jpg", GAMES[k].id]]]
                    ?: [[NSImage alloc] initWithContentsOfFile:[artdir stringByAppendingPathComponent:[NSString stringWithFormat:@"%s-banner.jpg", GAMES[k].id]]];
         if (bd) v.backdrop[@(GAMES[k].id)] = bd;
+        /* a title screen's cut kept on its title: Resident Evil 2's and Dino Crisis' sit at the top of the screen */
+        if (bd && [fm fileExistsAtPath:[artdir stringByAppendingPathComponent:[NSString stringWithFormat:@"%s-title.png", GAMES[k].id]]] && (!strcmp(GAMES[k].id, "re2") || !strcmp(GAMES[k].id, "dc")))
+            v.cardFocus[@(GAMES[k].id)] = @0.08;
         {   /* the slides: its title screen, then GOG's screenshots and banner; the box; the title keyed out of the title screen */
             NSString *gid = @(GAMES[k].id); NSImage *(^pic)(NSString *) = ^NSImage *(NSString *n) {
                 if (getenv("SHC_LAUNCHER_ART")) { NSImage *i = [[NSImage alloc] initWithContentsOfFile:[@(getenv("SHC_LAUNCHER_ART")) stringByAppendingPathComponent:n]]; return i.size.width > 16 ? i : nil; }
@@ -585,7 +610,8 @@ static NSAlert *alert(NSString *m, NSString *i) { NSAlert *a = [NSAlert new]; a.
             NSImage *ban = pic([gid stringByAppendingString:@"-banner.jpg"]); if (ban) [sl insertObject:ready(ban, 1600) atIndex:MIN(sl.count, (NSUInteger)2)];
             v.slides[gid] = sl;
             NSImage *box = pic([gid stringByAppendingString:@"-store-portrait.jpg"]) ?: title ?: ban; if (box) v.portraits[gid] = ready(box, 900);
-            NSImage *lg = title ? key_title(title, GAMES[k].id[0] == 'r') : nil; if (lg) v.logos[gid] = lg;   /* (Resident Evil's red, Dino Crisis' white) */
+            NSImage *lg = trim_logo(pic([gid stringByAppendingString:@"-store-logo.png"]))   /* GOG's logo, else the title keyed out of the title screen */
+                       ?: (title ? key_title(title, GAMES[k].id[0] == 'r') : nil); if (lg) v.logos[gid] = lg;   /* (Resident Evil's red, Dino Crisis' white) */
         }
         v->ver[k] = [saved[[NSString stringWithFormat:@"ver_%s", GAMES[k].id]] integerValue];
     }
