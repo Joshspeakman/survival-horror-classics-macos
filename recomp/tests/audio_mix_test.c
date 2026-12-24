@@ -3,6 +3,7 @@
 #include <assert.h>
 #include <time.h>
 uint8_t *G_MEM;
+void w32_event_signal(uint32_t h,int on){(void)h;(void)on;}   /* (dsound.c's notification positions; none set here) */
 void w32_audio_out(const float *p,uint32_t n,int rate,int source){(void)p;(void)n;(void)rate;(void)source;}
 static void test_render(float *samples, uint32_t frames) { render(NULL,samples,frames); }
 static float reference_sample(Buf *b,unsigned frame,int ch) {
@@ -14,7 +15,7 @@ int main(void) {
  for(unsigned i=0;i<1048576;i++)G_MEM[i]=(i*131+17)&255;
  unsigned rates[]={11025,22050,44100,48000,96000,1000000},sizes[]={1,2,31,1024};
  for(unsigned fmt=0;fmt<4;fmt++)for(unsigned rate=0;rate<6;rate++)for(unsigned size=0;size<4;size++)for(unsigned loop=0;loop<2;loop++) {
-  memset(bufs,0,sizeof bufs);Buf *b=&bufs[0];b->used=1;b->playing=1;b->looping=loop;b->mem=64;
+  memset(bufs,0,sizeof bufs);Buf *b=&bufs[0];b->used=1;b->playing=1;b->looping=loop;b->mem=65536;
   b->bits=fmt&1?16:8;b->ch=fmt&2?2:1;b->align=b->ch*b->bits/8;b->size=sizes[size]*b->align;
   b->rate=rates[rate];b->gain_l=.4;b->gain_r=.7;b->frac=.375;
   unsigned pos=0;double fr=b->frac,step=(double)b->rate/OUT_RATE;int playing=1;
@@ -32,7 +33,7 @@ int main(void) {
  }
  memset(bufs,0,sizeof bufs);
  for(int k=0;k<32;k++) {
-  Buf *b=&bufs[k];b->used=1;b->playing=1;b->looping=1;b->mem=64;b->bits=16;b->ch=2;b->align=4;
+  Buf *b=&bufs[k];b->used=1;b->playing=1;b->looping=1;b->mem=65536;b->bits=16;b->ch=2;b->align=4;
   b->size=4096;b->rate=48000;b->gain_l=.01;b->gain_r=.02;
  }
  float samples[1024];struct timespec a,z;clock_gettime(CLOCK_MONOTONIC,&a);
