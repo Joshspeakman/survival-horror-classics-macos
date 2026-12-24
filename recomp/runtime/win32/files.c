@@ -4,11 +4,25 @@
 #include <dirent.h>
 #include <sys/stat.h>
 #include <errno.h>
+#include <sys/resource.h>
 #ifdef __linux__
 #define st_birthtimespec st_ctim
 #define st_atimespec st_atim
 #define st_mtimespec st_mtim
 #endif
+
+/* Windows lets a program keep thousands of files open. An app opened from the Finder starts with macOS's limit of 256 (a
+ * terminal usually allows far more), and past it CreateFile fails: The Sims, which holds about 370 open at its
+ * neighbourhood, stopped with a divide fault while loading a lot. Raised before the game runs: to 10240, or the hard
+ * limit if that is lower. */
+__attribute__((constructor)) static void raise_open_file_limit(void)
+{
+    struct rlimit r; rlim_t want = 10240;
+    if (getrlimit(RLIMIT_NOFILE, &r)) return;
+    if (r.rlim_max != RLIM_INFINITY && r.rlim_max < want) want = r.rlim_max;
+    if (r.rlim_cur == RLIM_INFINITY || r.rlim_cur >= want) return;
+    r.rlim_cur = want; setrlimit(RLIMIT_NOFILE, &r);
+}
 
 char w32_drive_c[1024];                /* host directory for C:\ (other than the game folder) */
 char w32_cwd[1024] = GAME_DIR_WIN;
