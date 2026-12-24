@@ -543,6 +543,7 @@ static NSAlert *alert(NSString *m, NSString *i) { NSAlert *a = [NSAlert new]; a.
 
 @interface Launcher : NSObject <NSApplicationDelegate>
 @property (strong) NSWindow *window; @property (strong) HView *view; @property (strong) NSTimer *timer;
+@property BOOL opening;   /* a game is being opened: see applicationShouldTerminateAfterLastWindowClosed */
 @end
 @implementation Launcher
 - (NSString *)prefsPath { return [home_dir() stringByAppendingPathComponent:@"launcher.plist"]; }
@@ -680,7 +681,9 @@ static NSAlert *alert(NSString *m, NSString *i) { NSAlert *a = [NSAlert new]; a.
     if (getenv("SHC_LAUNCHER_MODS")) [self hit:HIT_MODS];                                         /* development: the Mods window */
     if (pending_open) { NSArray *p = pending_open; pending_open = nil; dispatch_async(dispatch_get_main_queue(), ^{ [self application:NSApp openFiles:p]; }); }
 }
-- (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)a { return YES; }
+/* not while a game is being opened: Play hides the window, and an app that ended then, before LaunchServices had answered, left it
+ * without the new instance's environment (the launch window came up again) or without the instance */
+- (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)a { return !self.opening; }
 /* the downloaded app: a version's own binary shows its setup window (Drop, Choose, Search; setup/setup_ui.m), given a
  * folder when one was dropped on the app, and comes back here when the game is ready (DS_SUITE). A second version of a
  * game already set up (Claire, The Mercenaries) builds from the copy that is there. */
@@ -791,11 +794,11 @@ static BOOL holds_exe(NSString *dir, NSString *exe, int depth)   /* a dropped fo
     if (e[@"lib"]) all[@"SHC_PLAY_LIB"] = e[@"lib"];                     /* the downloaded app: the version's library, set up in its folder */
     [all removeObjectForKey:@"SHC_LAUNCHER_PLAY"];
     NSWorkspaceOpenConfiguration *cfg = [NSWorkspaceOpenConfiguration configuration]; cfg.createsNewApplicationInstance = YES; cfg.environment = all; cfg.activates = YES;
-    [self.window orderOut:nil];
+    self.opening = YES; [self.window orderOut:nil];
     [[NSWorkspace sharedWorkspace] openApplicationAtURL:NSBundle.mainBundle.bundleURL configuration:cfg completionHandler:^(NSRunningApplication *app, NSError *err) {
         dispatch_async(dispatch_get_main_queue(), ^{
             if (app) { [NSApp terminate:nil]; return; }
-            [self.window makeKeyAndOrderFront:nil]; [alert(@"The game did not start", err.localizedDescription ?: @"") runModal]; });
+            self.opening = NO; [self.window makeKeyAndOrderFront:nil]; [alert(@"The game did not start", err.localizedDescription ?: @"") runModal]; });
     }];
 }
 @end

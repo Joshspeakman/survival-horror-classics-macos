@@ -565,6 +565,7 @@ static NSAlert *alert(NSString *msg, NSString *info) { NSAlert *a = [NSAlert new
 @property NSString *home, *plistPath;
 @property (strong) NSMutableDictionary *perGame; @property NSInteger settingsGame;   /* every row but Display and Notch is kept for each game */
 @property (strong) NSArray<GCTile *> *gameTiles; @property (strong) NSArray<NSString *> *gameKeys;
+@property BOOL opening;   /* a game is being opened: see applicationShouldTerminateAfterLastWindowClosed */
 @end
 
 @implementation Launcher
@@ -829,7 +830,9 @@ static NSAlert *alert(NSString *msg, NSString *info) { NSAlert *a = [NSAlert new
         check();
     };
 }
-- (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)a { return YES; }
+/* not while a game is being opened: Play hides the window, and an app that ended then, before LaunchServices had answered, left it
+ * without the new instance's environment (the launch window came up again) or without the instance */
+- (BOOL)applicationShouldTerminateAfterLastWindowClosed:(NSApplication *)a { return !self.opening; }
 - (NSDictionary *)choices
 {
     return @{@"game": @(GAMES[self.view.game].id), @"display": val(self.display), @"notch": val(self.notch), @"resolution": val(self.resolution), @"vsync": val(self.vsync), @"wide": val(self.wide), @"hud": val(self.hud), @"aa": val(self.aa), @"aniso": val(self.aniso), @"depth": val(self.depth), @"fps": val(self.fps), @"per_game": self.perGame ?: @{}, @"light": val(self.light), @"controls": val(self.controls), @"look": val(self.look), @"invert": val(self.invert)};
@@ -895,11 +898,11 @@ static NSAlert *alert(NSString *msg, NSString *info) { NSAlert *a = [NSAlert new
     [all removeObjectForKey:@"GTAC_LAUNCHER_PLAY"];
     NSWorkspaceOpenConfiguration *cfg = [NSWorkspaceOpenConfiguration configuration];
     cfg.createsNewApplicationInstance = YES; cfg.environment = all; cfg.activates = YES;
-    [self.window orderOut:nil];
+    self.opening = YES; [self.window orderOut:nil];
     [[NSWorkspace sharedWorkspace] openApplicationAtURL:NSBundle.mainBundle.bundleURL configuration:cfg completionHandler:^(NSRunningApplication *app, NSError *err) {
         dispatch_async(dispatch_get_main_queue(), ^{
             if (app) { [NSApp terminate:nil]; return; }
-            [self.window makeKeyAndOrderFront:nil];
+            self.opening = NO; [self.window makeKeyAndOrderFront:nil];
             [alert(@"The game did not start", err.localizedDescription ?: @"") runModal];
         });
     }];
