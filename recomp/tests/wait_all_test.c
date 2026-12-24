@@ -23,6 +23,7 @@ static Sync *obj(uint32_t h){HObj *o=h_get(h,0);assert(o);return o->p;}
 static long now_ms(void){struct timespec t;clock_gettime(CLOCK_MONOTONIC,&t);return t.tv_sec*1000+t.tv_nsec/1000000;}
 struct later{uint32_t h,ms;};
 static void *fire(void *p){struct later *l=p;usleep(l->ms*1000);Ctx t={.fs_base=thr_teb};call(&t,sp2,imp_kernel32_SetEvent,l->h,0,0,0);return 0;}
+#ifndef WAIT_HELPERS_ONLY                              /* (wait_any_test.c uses the helpers above) */
 int main(void){
  G_MEM=mmap(0,1ull<<32,PROT_READ|PROT_WRITE,MAP_PRIVATE|MAP_ANON|MAP_NORESERVE,-1,0);assert(G_MEM!=MAP_FAILED);
  w32_process_heap=heap_create(0,0);sp=vm_alloc(0,1<<20,0x3000,4);sp2=vm_alloc(0,1<<20,0x3000,4);list=vm_alloc(0,4096,0x3000,4);
@@ -59,3 +60,4 @@ int main(void){
  assert(wmo(&c,any,3,0,0)==1&&obj(y)->signaled==0&&obj(z)->signaled==1);
  puts("wait_all: no partial consumption, whole-set acquisition, single deadline, invalid handles passed");
 }
+#endif
